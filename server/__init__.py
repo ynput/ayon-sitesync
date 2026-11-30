@@ -240,7 +240,11 @@ class SiteSync(BaseServerAddon):
         project_name: ProjectName,
         user: CurrentUser,
     ) -> SiteSyncSitesModel:
-        """Available active and remote sites, with configured defaults."""
+        """Available sites and defaults.
+
+        Admins and managers see all sites. Artists see their registered sites
+        plus configured active and remote sites.
+        """
         await user.ensure_project_access(project_name)
         site_infos = await Postgres.fetch(
             "SELECT id, data FROM public.sites ORDER BY id"
@@ -269,6 +273,7 @@ class SiteSync(BaseServerAddon):
 
         default_site_id = own_sites[0]["id"] if own_sites else None
         active_site, remote_site = configured_pair(settings, default_site_id)
+        configured_actives = [active_site]
         configured_remotes = [remote_site]
         for index, site in enumerate(own_sites):
             site_settings = await self.get_project_site_settings(
@@ -277,23 +282,27 @@ class SiteSync(BaseServerAddon):
             if site_settings is None:
                 raise BadRequestException("SiteSync settings are not available.")
             active, remote = configured_pair(site_settings, site["id"])
+            configured_actives.append(active)
             configured_remotes.append(remote)
             if index == 0:
                 active_site, remote_site = active, remote
 
-        if user.is_admin:
+        if user.is_admin or user.is_manager:
             active_sites = list(dict.fromkeys(
                 name for name in [
                     "studio",
                     *(site.name for site in settings.sites),
                     *(site["id"] for site in site_infos),
-                    active_site,
+                    *configured_actives,
                     *configured_remotes,
                 ]
                 if name and name != "local"
             ))
         else:
-            active_sites = [site["id"] for site in own_sites]
+            active_sites = list(dict.fromkeys([
+                *(site["id"] for site in own_sites),
+                *(name for name in configured_actives if name),
+            ]))
         remote_sites = list(dict.fromkeys([
             *active_sites,
             *(name for name in configured_remotes if name),
