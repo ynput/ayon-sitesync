@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { Section } from '@ynput/ayon-react-components'
 
+import { formatErrorMessage } from './errorMessage'
 import SiteSyncSummary from './summary'
 
 
@@ -53,7 +54,7 @@ const SiteSyncPage = ({projectName, addonName, addonVersion}) => {
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setError(error.response?.data?.detail || error.message)
+          setError(formatErrorMessage(error))
         }
       })
 

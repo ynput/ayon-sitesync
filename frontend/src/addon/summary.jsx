@@ -9,6 +9,7 @@ import { FilterMatchMode } from 'primereact/api'
 import { Dropdown } from 'primereact/dropdown';
 
 import { formatStatus, SYNC_STATES } from './common'
+import { formatErrorMessage } from './errorMessage'
 import SiteSyncDetail from './detail'
 
 /*
@@ -115,7 +116,7 @@ const SiteSyncSummary = ({
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setError(error.response?.data?.detail || error.message)
+          setError(formatErrorMessage(error))
       })
       .finally(() => {
         if (!controller.signal.aborted)
