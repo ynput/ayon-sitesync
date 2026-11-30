@@ -92,6 +92,13 @@ class UserSyncSites(OPModel):
     remoteSite: str = Field(...)
 
 
+class SiteSyncSitesModel(OPModel):
+    active_site: list[str] = Field(..., alias="active_site")
+    remote_site: list[str] = Field(..., alias="remote_site")
+    default_active_site: str | None = Field(None, alias="default_active_site")
+    default_remote_site: str | None = Field(None, alias="default_remote_site")
+
+
 class RepresentationSiteStateModel(OPModel):
     """High level model to get all sites status on representations"""
     representationId: str = Field(...)
