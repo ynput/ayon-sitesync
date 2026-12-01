@@ -287,7 +287,7 @@ class SiteSync(BaseServerAddon):
             if index == 0:
                 active_site, remote_site = active, remote
 
-        if user.is_admin or user.is_manager:
+        if user.is_manager:
             active_sites = list(dict.fromkeys(
                 name for name in [
                     "studio",
