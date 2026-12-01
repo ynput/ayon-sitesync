@@ -30,6 +30,7 @@ from .settings.models import (
     FileModel,
     RepresentationStateModel,
     SiteSyncParamsModel,
+    SiteSyncSitesModel,
     SiteSyncSummaryItem,
     SiteSyncSummaryModel,
     SortByEnum,
@@ -240,23 +241,85 @@ class SiteSync(BaseServerAddon):
         self,
         project_name: ProjectName,
         user: CurrentUser,
-    ) -> dict[str, list[str]]:
-        sites = {"active_site": [], "remote_site": []}
-        site_infos = await Postgres.fetch("select id, data from sites")
-        for site_info in site_infos:
-            settings = await self.get_project_site_settings(
-                project_name, user.name, site_info["id"]
-            )
-            for site_type in ["active_site", "remote_site"]:
-                used_site = settings.dict()["local_setting"][site_type]
-                if not used_site:
-                    continue
+    ) -> SiteSyncSitesModel:
+        """Available sites and defaults.
 
-                if used_site == "local":
-                    sites[site_type].append(site_info["id"])
-                else:
-                    sites[site_type].append(used_site)
-        return sites
+        Admins and managers see all sites. Artists see their registered sites
+        plus configured active and remote sites.
+        """
+        await user.ensure_project_access(project_name)
+        site_infos = await Postgres.fetch(
+            "SELECT id, data FROM public.sites ORDER BY id"
+        )
+        own_sites = [
+            site for site in site_infos
+            if user.name in site["data"].get("users", [])
+        ]
+        settings = await self.get_project_settings(project_name)
+        if settings is None:
+            raise BadRequestException("SiteSync settings are not available.")
+
+        def configured_pair(site_settings, site_id):
+            active = (
+                site_settings.local_setting.active_site
+                or site_settings.config.active_site
+            ) if site_settings.enabled else "studio"
+            remote = (
+                site_settings.local_setting.remote_site
+                or site_settings.config.remote_site
+            )
+            return (
+                site_id if active == "local" else active,
+                site_id if remote == "local" else remote,
+            )
+
+        default_site_id = own_sites[0]["id"] if own_sites else None
+        active_site, remote_site = configured_pair(settings, default_site_id)
+        configured_actives = [active_site]
+        configured_remotes = [remote_site]
+        for index, site in enumerate(own_sites):
+            site_settings = await self.get_project_site_settings(
+                project_name, user.name, site["id"]
+            )
+            if site_settings is None:
+                raise BadRequestException("SiteSync settings are not available.")
+            active, remote = configured_pair(site_settings, site["id"])
+            configured_actives.append(active)
+            configured_remotes.append(remote)
+            if index == 0:
+                active_site, remote_site = active, remote
+
+        if user.is_manager:
+            active_sites = list(dict.fromkeys(
+                name for name in [
+                    "studio",
+                    *(site.name for site in settings.sites),
+                    *(site["id"] for site in site_infos),
+                    *configured_actives,
+                    *configured_remotes,
+                ]
+                if name and name != "local"
+            ))
+        else:
+            active_sites = list(dict.fromkeys([
+                *(site["id"] for site in own_sites),
+                *(name for name in configured_actives if name),
+            ]))
+        remote_sites = list(dict.fromkeys([
+            *active_sites,
+            *(name for name in configured_remotes if name),
+        ]))
+        if active_site not in active_sites:
+            active_site = next(iter(active_sites), None)
+        if remote_site not in remote_sites:
+            remote_site = next(iter(remote_sites), None)
+
+        return SiteSyncSitesModel(
+            active_site=active_sites,
+            remote_site=remote_sites,
+            default_active_site=active_site,
+            default_remote_site=remote_site,
+        )
 
 
     #

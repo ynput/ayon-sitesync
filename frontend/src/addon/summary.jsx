@@ -9,6 +9,7 @@ import { FilterMatchMode } from 'primereact/api'
 import { Dropdown } from 'primereact/dropdown';
 
 import { formatStatus, SYNC_STATES } from './common'
+import { formatErrorMessage } from './errorMessage'
 import SiteSyncDetail from './detail'
 
 /*
@@ -80,48 +81,60 @@ const SiteSyncSummary = ({
   projectName,
   localSites,
   remoteSites,
+  defaultLocalSite,
+  defaultRemoteSite,
   names,
   totalCount,
 }) => {
   const baseUrl = `/api/addons/${addonName}/${addonVersion}/${projectName}/state`
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
   const [representations, setRepresentations] = useState([])
   const [selectedRepresentation, setSelectedRepresentation] = useState(null)
   const [selectedLocalSite, setSelectedLocalSite] =
-    useState(localSites && localSites[0] && localSites[0]["value"])
+    useState(defaultLocalSite)
   const [selectedRemoteSite, setSelectedRemoteSite] =
-    useState(remoteSites && remoteSites[0] && remoteSites[0]["value"])
+    useState(defaultRemoteSite)
   const [lazyParams, setLazyParams] = useState(defaultParams)
 
   useEffect(() => {
+    if (!selectedLocalSite || !selectedRemoteSite)
+      return
+
+    const controller = new AbortController()
     setLoading(true)
-    console.log(lazyParams)
+    setError(null)
+    setRepresentations([])
     axios
       .get(baseUrl + buildQueryString(selectedLocalSite,
                                       selectedRemoteSite,
-                                      lazyParams))
+                                      lazyParams),
+        { signal: controller.signal })
       .then((response) => {
-        setRepresentations(response.data.representations)
+        if (!controller.signal.aborted)
+          setRepresentations(response.data.representations)
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setError(formatErrorMessage(error))
       })
       .finally(() => {
-        setLoading(false)
+        if (!controller.signal.aborted)
+          setLoading(false)
       })
-    // eslint-disable-next-line
-  }, [lazyParams])
 
-  const updateSite = (event, site_type) => {
-    /* Updates site after selection change, triggers refresh.*/
-    if (site_type == "local"){
-        setSelectedLocalSite(event.value)
-    }else{
-        setSelectedRemoteSite(event.value)
-    }
+    return () => controller.abort()
+  }, [baseUrl, selectedLocalSite, selectedRemoteSite, lazyParams])
 
-    let new_event = defaultParams
-    new_event['first'] = 0
-    new_event['page'] = 0
-    setLazyParams(new_event)
-}
+  const updateSite = (event, siteType) => {
+    if (siteType === 'local')
+      setSelectedLocalSite(event.value)
+    else
+      setSelectedRemoteSite(event.value)
+
+    setSelectedRepresentation(null)
+    setLazyParams((params) => ({ ...params, first: 0, page: 0 }))
+  }
 
   const onPage = (event) => {
     setLazyParams(event)
@@ -186,12 +199,22 @@ const SiteSyncSummary = ({
             value={selectedLocalSite}
             onChange={(e) => updateSite(e, "local")}
             options={localSites} optionLabel="name"
-            placeholder="Local site" className="w-full md:w-14rem" />
+            aria-label="Active site"
+            placeholder="Active site" className="w-full md:w-14rem" />
       <Dropdown
             value={selectedRemoteSite}
             onChange={(e) => updateSite(e, "remote")}
             options={remoteSites} optionLabel="name"
+            aria-label="Remote site"
             placeholder="Remote site" className="w-full md:w-14rem" />
+      {error && <span role="alert">{error}</span>}
+      {!selectedLocalSite || !selectedRemoteSite ? (
+        <span role="status">
+          {localSites.length === 0
+            ? 'No active sites are available for your user.'
+            : 'Select an active and remote site to display synchronization states.'}
+        </span>
+      ) : (
         <TablePanel loading={loading}>
           <DataTable
             scrollable
@@ -273,6 +296,7 @@ const SiteSyncSummary = ({
             />
           </DataTable>
         </TablePanel>
+      )}
     </Section>
   )
 }
