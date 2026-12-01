@@ -27,8 +27,8 @@ const SiteSyncPage = ({projectName, addonName, addonVersion}) => {
       .then(([sites, params]) => {
         if (controller.signal.aborted)
           return
-        const activeSites = sites.data?.active_site ?? sites.data?.activeSite
-        const remoteSites = sites.data?.remote_site ?? sites.data?.remoteSite
+        const activeSites = sites.data?.active_site
+        const remoteSites = sites.data?.remote_site
         if (
           !Array.isArray(activeSites) || !activeSites.every((site) => typeof site === 'string') ||
           !Array.isArray(remoteSites) || !remoteSites.every((site) => typeof site === 'string')
@@ -46,8 +46,8 @@ const SiteSyncPage = ({projectName, addonName, addonVersion}) => {
           sites: {
             active_site: activeSites,
             remote_site: remoteSites,
-            default_active_site: sites.data.default_active_site ?? sites.data.defaultActiveSite,
-            default_remote_site: sites.data.default_remote_site ?? sites.data.defaultRemoteSite,
+            default_active_site: sites.data.default_active_site,
+            default_remote_site: sites.data.default_remote_site,
           },
           params: params.data,
         })
