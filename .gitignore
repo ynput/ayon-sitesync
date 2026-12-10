@@ -7,3 +7,4 @@ private
 .idea
 # ignore mkdocs build
 site/
+.docs-setup/
