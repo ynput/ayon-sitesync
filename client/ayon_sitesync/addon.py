@@ -1602,31 +1602,34 @@ class SiteSyncAddon(AYONAddon, ITrayAddon, IPluginPaths):
             self.endpoint_prefix, project_name
         )
 
-        # get to upload
-        kwargs = {
-            "localSite": active_site,
-            "remoteSite": remote_site,
-            "localStatusFilter": [SiteSyncStatus.OK],
-            "remoteStatusFilter": [SiteSyncStatus.QUEUED],
-        }
-
-        response = ayon_api.get(endpoint, **kwargs)
-        if response.status_code not in [200, 204]:
-            raise RuntimeError(
-                "Cannot get representations for sync with code {}".format(
-                    response.status_code
-                )
+        repre_states = []
+        # Get uploads first, then downloads if the limit is not reached.
+        for local_status, remote_status in (
+            (SiteSyncStatus.OK, SiteSyncStatus.QUEUED),
+            (SiteSyncStatus.QUEUED, SiteSyncStatus.OK),
+        ):
+            response = ayon_api.get(
+                endpoint,
+                localSite=active_site,
+                remoteSite=remote_site,
+                localStatusFilter=[local_status],
+                remoteStatusFilter=[remote_status],
             )
-
-        repre_states = response.data["representations"]
-
-        # get to download
-        if len(repre_states) < limit:
-            kwargs["localStatusFilter"] = [SiteSyncStatus.QUEUED]
-            kwargs["remoteStatusFilter"] = [SiteSyncStatus.OK]
-
-            response = ayon_api.get(endpoint, **kwargs)
+            if response.status_code == 403:
+                self.log.warning(
+                    f"Insufficient permissions to sync project "
+                    f"'{project_name}', skipping."
+                )
+                return []
+            if response.status_code not in [200, 204]:
+                raise RuntimeError(
+                    "Cannot get representations for sync with code {}".format(
+                        response.status_code
+                    )
+                )
             repre_states.extend(response.data["representations"])
+            if len(repre_states) >= limit:
+                break
 
         return repre_states
 
