@@ -7,7 +7,6 @@ import time
 
 from typing import Union
 
-from ayon_core.lib import get_local_site_id
 from ayon_core.addon import AddonsManager
 from ayon_core.lib import Logger
 from ayon_core.pipeline import Anatomy
@@ -271,8 +270,11 @@ def download_last_published_workfile(
     if not last_published_workfile_path:
         return None
 
-    # If representation isn't available on remote site, then return.
+    # Get active and remote sites
+    active_site = sitesync_addon.get_active_site(project_name)
     remote_site = sitesync_addon.get_remote_site(project_name)
+
+    # If representation isn't available on remote site, then return.
     if not sitesync_addon.is_representation_on_site(
         project_name,
         workfile_representation["id"],
@@ -285,10 +287,12 @@ def download_last_published_workfile(
         )
         return None
 
-    # Get local site
-    local_site_id = get_local_site_id()
+    # Sync between identical sites does nothing, the file is already
+    # accessible on the active site.
+    if active_site == remote_site:
+        return last_published_workfile_path
 
-    # Add workfile representation to local site
+    # Add workfile representation to the active site
     representation_ids = {workfile_representation["id"]}
     representation_ids.update(
         get_linked_representation_id(
@@ -297,22 +301,22 @@ def download_last_published_workfile(
     )
     for repre_id in representation_ids:
         if not sitesync_addon.is_representation_on_site(
-            project_name, repre_id, local_site_id
+            project_name, repre_id, active_site
         ):
             sitesync_addon.add_site(
                 project_name,
                 repre_id,
-                local_site_id,
+                active_site,
                 force=True,
                 # priority=99  TODO add when implemented
             )
     sitesync_addon.reset_timer()
-    print("Starting to download:{}".format(last_published_workfile_path))
-    # While representation unavailable locally, wait.
+    print(f"Starting to download:{last_published_workfile_path}")
+    # While representation unavailable on active site, wait.
     while not sitesync_addon.is_representation_on_site(
         project_name,
         workfile_representation["id"],
-        local_site_id,
+        active_site,
         max_retries=max_retries
     ):
         time.sleep(5)
