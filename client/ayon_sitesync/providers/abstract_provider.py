@@ -182,13 +182,10 @@ class AbstractProvider(ABC):
                 raise KeyError
 
             path = path.format(**root_config)
-        except KeyError:
-            try:
-                path = anatomy.fill_root(path)
-            except KeyError:
-                msg = "Error in resolving local root from anatomy"
-                self.log.error(msg)
-                raise ValueError(msg)
+        except KeyError as exc:
+            raise ValueError(
+                f"Cannot resolve root {exc} in path '{path}'"
+            ) from exc
         except IndexError:
             msg = "Path {} contains unfillable placeholder"
             self.log.error(msg)

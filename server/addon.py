@@ -947,6 +947,24 @@ class SiteSync(BaseServerAddon):
             )
         return repres
 
+    async def convert_settings_overrides(
+        self,
+        source_version: str,
+        overrides: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Convert legacy string SFTP roots to a list of root mappings."""
+        for site in overrides.get("sites", []):
+            sftp_settings = site.get("sftp")
+            if not isinstance(sftp_settings, dict):
+                continue
+            if isinstance(roots := sftp_settings.get("roots"), str):
+                sftp_settings["roots"] = (
+                    [{"name": "work", "path": roots}] if roots else []
+                )
+        return await super().convert_settings_overrides(
+            source_version, overrides
+        )
+
 
 def get_contains_pattern(value: str) -> str:
     """ILIKE pattern matching 'value' as literal text anywhere."""

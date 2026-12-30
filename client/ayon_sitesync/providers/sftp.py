@@ -74,20 +74,14 @@ class SFTPHandler(AbstractProvider):
         """
         return self.presets.get("enabled") and self.conn is not None
 
-    def get_roots_config(self, anatomy=None):
-        """
-            Returns root values for path resolving
-
-            Use only Settings as GDrive cannot be modified by Local Settings
-
-        Returns:
-            (dict) - {"root": {"root": "/My Drive"}}
-                     OR
-                     {"root": {"root_ONE": "value", "root_TWO":"value}}
-            Format is importing for usage of python's format ** approach
-        """
-        # TODO implement multiple roots
-        return {"root": {"work": self.presets["root"]}}
+    def get_roots_config(self, anatomy=None) -> dict[str, dict[str, str]]:
+        """Return the configured SFTP path for every project root name."""
+        return {
+            "root": {
+                root["name"]: root["path"]
+                for root in self.presets["root"]
+            }
+        }
 
     def get_tree(self):
         """
