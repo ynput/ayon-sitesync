@@ -1,6 +1,22 @@
 from pydantic import Field
 
-from ayon_server.settings import BaseSettingsModel
+from ayon_server.settings import BaseSettingsModel, SettingsField
+
+
+class SFTPRoot(BaseSettingsModel):
+    """Mapping of a project root name to a path on the SFTP server."""
+    _layout = "compact"
+    name: str = SettingsField(
+        ...,
+        title="Root name",
+        regex="^[a-zA-Z0-9_]{1,}$",
+        scope=["studio", "project", "site"],
+    )
+    path: str = SettingsField(
+        "",
+        title="SFTP path",
+        scope=["studio", "project", "site"],
+    )
 
 
 class CredPathPerPlatform(BaseSettingsModel):
@@ -61,9 +77,9 @@ class SFTPSubmodel(BaseSettingsModel):
         description="Password for ssh key",
     )
 
-    roots: str = Field(
-        "",
-        title="SFTP root folder",
-        scope=["studio", "project"],
-        description="Root folder on SFTP",
+    roots: list[SFTPRoot] = Field(
+        default_factory=list,
+        title="Roots",
+        scope=["studio", "project", "site"],
+        description="Map project root names to paths on the SFTP server",
     )
